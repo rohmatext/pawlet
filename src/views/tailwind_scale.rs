@@ -1,5 +1,7 @@
 use crate::color_engine::{generate_tailwind_scale, ColorFormatMode, RgbColor, TailwindScale};
-use crate::theme::{ads_card, ads_primary_button, ads_segmented_control, ads_well, AdsTokens};
+use crate::theme::{
+    ads_card, ads_icon_button, ads_primary_button, ads_segmented_control, ads_well, AdsTokens,
+};
 use egui::{CornerRadius, Sense, Stroke, Vec2};
 use egui_lucide::Lucide;
 
@@ -56,6 +58,8 @@ impl TailwindScaleState {
 pub enum TailwindScaleAction {
     None,
     SelectColor(RgbColor),
+    PastedColor(RgbColor),
+    Toast(String),
     AddColorToPalette(RgbColor),
     ReplacePalette(Vec<RgbColor>),
     CopyText(String),
@@ -88,10 +92,7 @@ pub fn show_tailwind_scale_view(
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Tailwind 50–950").strong().size(12.5).color(tokens.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(egui::Button::new(Lucide::Copy.size(12.5).color(tokens.text_subtle).image()))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Copy 50–950 Scale Code")
+                if ads_icon_button(ui, Lucide::Copy, tokens.text_subtle, "Copy 50–950 Scale Code")
                     .clicked()
                 {
                     let slug = if state.name.trim().is_empty() {
@@ -132,27 +133,39 @@ pub fn show_tailwind_scale_view(
                     action = TailwindScaleAction::SelectColor(parsed);
                 }
             }
-            if ui
-                .add(egui::Button::new(Lucide::ClipboardPaste.size(12.5).color(tokens.text_subtle).image()))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Paste HEX from clipboard")
-                .clicked()
+            if ads_icon_button(
+                ui,
+                Lucide::ClipboardPaste,
+                tokens.text_subtle,
+                "Paste HEX from clipboard",
+            )
+            .clicked()
             {
                 if let Ok(mut cb) = arboard::Clipboard::new() {
                     if let Ok(txt) = cb.get_text() {
                         if let Some(parsed) = RgbColor::from_hex(&txt) {
                             *active_color = parsed;
                             state.hex_input = parsed.to_hex();
-                            action = TailwindScaleAction::SelectColor(parsed);
+                            action = TailwindScaleAction::PastedColor(parsed);
+                        } else {
+                            action = TailwindScaleAction::Toast(
+                                "Clipboard does not contain a valid HEX color".to_string(),
+                            );
                         }
+                    } else {
+                        action = TailwindScaleAction::Toast("Clipboard is empty".to_string());
                     }
+                } else {
+                    action = TailwindScaleAction::Toast("Unable to access clipboard".to_string());
                 }
             }
-            if ui
-                .add(egui::Button::new(Lucide::Shuffle.size(12.5).color(tokens.text_subtle).image()))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Generate random base color")
-                .clicked()
+            if ads_icon_button(
+                ui,
+                Lucide::Shuffle,
+                tokens.text_subtle,
+                "Generate random base color",
+            )
+            .clicked()
             {
                 let rnd = state.next_random_color();
                 *active_color = rnd;
@@ -166,15 +179,12 @@ pub fn show_tailwind_scale_view(
                     .hint_text("brand"),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ads_primary_button(ui, tokens, "Apply 5 Key Stops").clicked() {
-                    let key = vec![
-                        scale.stops[1].1, // 100
-                        scale.stops[3].1, // 300
-                        scale.stops[5].1, // 500
-                        scale.stops[7].1, // 700
-                        scale.stops[9].1, // 900
-                    ];
-                    action = TailwindScaleAction::ReplacePalette(key);
+                if ads_primary_button(ui, tokens, "Apply All Stops")
+                    .on_hover_text("Save all 11 stops (50–950) as active palette for Export & Contrast")
+                    .clicked()
+                {
+                    let all_stops = scale.stops.iter().map(|&(_, c)| c).collect();
+                    action = TailwindScaleAction::ReplacePalette(all_stops);
                 }
             });
         });

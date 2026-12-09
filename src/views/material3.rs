@@ -1,5 +1,7 @@
 use crate::color_engine::{generate_material3_scheme, ColorFormatMode, Material3Scheme, RgbColor};
-use crate::theme::{ads_card, ads_primary_button, ads_segmented_control, ads_well, AdsTokens};
+use crate::theme::{
+    ads_card, ads_icon_button, ads_primary_button, ads_segmented_control, ads_well, AdsTokens,
+};
 use egui::{CornerRadius, Sense, Stroke, Vec2};
 use egui_lucide::Lucide;
 
@@ -30,6 +32,8 @@ impl Default for Material3State {
 pub enum Material3Action {
     None,
     SelectColor(RgbColor),
+    PastedColor(RgbColor),
+    Toast(String),
     AddColorToPalette(RgbColor),
     ReplacePalette(Vec<RgbColor>),
     CopyText(String),
@@ -63,10 +67,7 @@ pub fn show_material3_view(
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Material 3").strong().size(12.5).color(tokens.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(egui::Button::new(Lucide::Copy.size(12.5).color(tokens.text_subtle).image()))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Copy M3 Scheme Code")
+                if ads_icon_button(ui, Lucide::Copy, tokens.text_subtle, "Copy M3 Scheme Code")
                     .clicked()
                 {
                     let code = format_m3_export(&scheme, state.export_kind, format_mode);
@@ -99,20 +100,30 @@ pub fn show_material3_view(
                     action = Material3Action::SelectColor(parsed);
                 }
             }
-            if ui
-                .add(egui::Button::new(Lucide::ClipboardPaste.size(12.5).color(tokens.text_subtle).image()))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Paste Seed HEX")
-                .clicked()
+            if ads_icon_button(
+                ui,
+                Lucide::ClipboardPaste,
+                tokens.text_subtle,
+                "Paste Seed HEX",
+            )
+            .clicked()
             {
                 if let Ok(mut cb) = arboard::Clipboard::new() {
                     if let Ok(txt) = cb.get_text() {
                         if let Some(parsed) = RgbColor::from_hex(&txt) {
                             *active_color = parsed;
                             state.hex_input = parsed.to_hex();
-                            action = Material3Action::SelectColor(parsed);
+                            action = Material3Action::PastedColor(parsed);
+                        } else {
+                            action = Material3Action::Toast(
+                                "Clipboard does not contain a valid HEX color".to_string(),
+                            );
                         }
+                    } else {
+                        action = Material3Action::Toast("Clipboard is empty".to_string());
                     }
+                } else {
+                    action = Material3Action::Toast("Unable to access clipboard".to_string());
                 }
             }
             ui.label(

@@ -1,5 +1,8 @@
 use crate::color_engine::{generate_variations, mix_colors, MixSpace, RgbColor};
-use crate::theme::{ads_card, ads_primary_button, ads_segmented_control, ads_well, AdsTokens};
+use crate::theme::{
+    ads_card, ads_lozenge, ads_primary_button, ads_range_usize, ads_segmented_control, ads_well,
+    AdsTokens,
+};
 use egui::{CornerRadius, Sense, Stroke, Vec2};
 
 pub struct MixerVariationsState {
@@ -41,7 +44,10 @@ pub fn show_mixer_variations_view(
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Color Mixer").strong().size(12.5).color(tokens.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ads_primary_button(ui, tokens, "Use").clicked() {
+                if ads_primary_button(ui, tokens, "Save Palette")
+                    .on_hover_text("Save mixed colors as active palette for Export & Contrast")
+                    .clicked()
+                {
                     action = MixerAction::ReplacePalette(mixed.clone());
                 }
                 ads_segmented_control(
@@ -55,28 +61,47 @@ pub fn show_mixer_variations_view(
         ui.add_space(6.0);
 
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.label(egui::RichText::new("Start").size(10.5).strong().color(tokens.text_subtle));
             let mut ca = state.color_a.to_color32();
             if ui.color_edit_button_srgba(&mut ca).changed() {
                 state.color_a = RgbColor::from_color32(ca);
             }
             ui.label(egui::RichText::new(state.color_a.to_hex()).monospace().size(10.5));
-            if ui.button("Set A").on_hover_text("Use active color as Start").clicked() {
+            if ui
+                .button("← Active")
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Copy current active color to Start")
+                .clicked()
+            {
                 state.color_a = *active_color;
             }
 
             ui.add_space(6.0);
+            ui.label(egui::RichText::new("End").size(10.5).strong().color(tokens.text_subtle));
             let mut cb = state.color_b.to_color32();
             if ui.color_edit_button_srgba(&mut cb).changed() {
                 state.color_b = RgbColor::from_color32(cb);
             }
             ui.label(egui::RichText::new(state.color_b.to_hex()).monospace().size(10.5));
-            if ui.button("Set B").on_hover_text("Use active color as End").clicked() {
+            if ui
+                .button("← Active")
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Copy current active color to End")
+                .clicked()
+            {
                 state.color_b = *active_color;
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().slider_width = 76.0;
-                ui.add(egui::Slider::new(&mut state.steps, 3..=9).text("Steps"));
+                ads_lozenge(
+                    ui,
+                    &state.steps.to_string(),
+                    tokens.surface_sunken,
+                    tokens.text,
+                );
+                ads_range_usize(ui, tokens, &mut state.steps, 3..=12, 68.0);
+                ui.label(egui::RichText::new("Steps").size(10.5).color(tokens.text_subtle));
             });
         });
 

@@ -1,6 +1,8 @@
 use crate::color_engine::{ColorFormatMode, RgbColor};
 use crate::eyedropper::EyedropperState;
-use crate::theme::{ads_lozenge, apply_ads_theme, AdsThemeMode, AdsTokens};
+use crate::theme::{
+    ads_icon_button_with, ads_toast, apply_ads_theme, AdsThemeMode, AdsToastKind, AdsTokens,
+};
 use crate::views::about::show_about_view;
 use crate::views::color_wheel::{show_wheel_view, WheelAction, WheelViewState};
 use crate::views::contrast::{show_contrast_view, ContrastState};
@@ -84,7 +86,7 @@ pub struct ColorStudioApp {
     contrast_state: ContrastState,
     gallery_state: GalleryExportState,
     clipboard: Option<arboard::Clipboard>,
-    toast_msg: Option<(String, std::time::Instant)>,
+    toast_msg: Option<(String, AdsToastKind, std::time::Instant)>,
     suppress_click_frames: u8,
 }
 
@@ -166,7 +168,11 @@ impl Default for ColorStudioApp {
 
 impl ColorStudioApp {
     fn set_toast(&mut self, msg: impl Into<String>) {
-        self.toast_msg = Some((msg.into(), std::time::Instant::now()));
+        self.toast_msg = Some((msg.into(), AdsToastKind::Success, std::time::Instant::now()));
+    }
+
+    fn set_warning_toast(&mut self, msg: impl Into<String>) {
+        self.toast_msg = Some((msg.into(), AdsToastKind::Warning, std::time::Instant::now()));
     }
 
     fn copy_to_clipboard(&mut self, text: &str) {
@@ -175,11 +181,15 @@ impl ColorStudioApp {
         }
         if let Some(cb) = &mut self.clipboard {
             if cb.set_text(text.to_string()).is_ok() {
-                self.set_toast(format!("Copied {}", text));
+                if !text.contains('\n') && text.len() <= 36 {
+                    self.set_toast(format!("Copied {} to clipboard", text));
+                } else {
+                    self.set_toast("Copied code to clipboard");
+                }
                 return;
             }
         }
-        self.set_toast("Clipboard unavailable");
+        self.set_warning_toast("Unable to access clipboard");
     }
 
     fn select_color(&mut self, c: RgbColor) {
@@ -189,11 +199,8 @@ impl ColorStudioApp {
 
     fn add_to_palette(&mut self, c: RgbColor) {
         if !self.palette.contains(&c) {
-            if self.palette.len() >= 10 {
-                self.palette.remove(0);
-            }
             self.palette.push(c);
-            self.set_toast(format!("Added {}", c.to_hex()));
+            self.set_toast(format!("Added {} to palette", c.to_hex()));
         }
     }
 }
@@ -212,13 +219,16 @@ impl eframe::App for ColorStudioApp {
         if self.eyedropper.active {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
             if let Some(picked) = self.eyedropper.poll() {
-                self.suppress_click_frames = 3;
+                self.suppress_click_frames = 4;
                 self.select_color(picked);
                 if self.eyedropper.add_to_palette {
                     self.add_to_palette(picked);
                 } else {
-                    self.set_toast(format!("Picked {}", picked.to_hex()));
+                    self.set_toast(format!("Picked {} from screen", picked.to_hex()));
                 }
+            } else if !self.eyedropper.active {
+                // Cancelled (e.g. Esc) — suppress any stray pointer release as the loupe closes.
+                self.suppress_click_frames = 4;
             }
         }
 
@@ -360,13 +370,13 @@ impl eframe::App for ColorStudioApp {
             }
         }
 
-        if let Some((_, t)) = self.toast_msg {
+        if let Some((_, _, t)) = self.toast_msg {
             let elapsed = t.elapsed().as_secs_f32();
-            if elapsed >= 2.0 {
+            if elapsed >= 2.6 {
                 self.toast_msg = None;
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f32(
-                    (2.0 - elapsed).max(0.05),
+                    (2.6 - elapsed).max(0.05),
                 ));
             }
         }
@@ -445,16 +455,16 @@ impl eframe::App for ColorStudioApp {
                             AdsThemeMode::Light => Lucide::Moon,
                             AdsThemeMode::Dark => Lucide::Sun,
                         };
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    theme_icon.size(13.5).color(tokens.text_subtle).image(),
-                                )
-                                .min_size(Vec2::new(28.0, 26.0)),
-                            )
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Toggle Light / Dark theme")
-                            .clicked()
+                        if ads_icon_button_with(
+                            ui,
+                            theme_icon,
+                            14.0,
+                            tokens.text_subtle,
+                            None,
+                            Vec2::new(30.0, 28.0),
+                            "Toggle Light / Dark theme",
+                        )
+                        .clicked()
                         {
                             self.theme_mode = match self.theme_mode {
                                 AdsThemeMode::Light => AdsThemeMode::Dark,
@@ -464,36 +474,42 @@ impl eframe::App for ColorStudioApp {
                         }
 
                         if self.eyedropper.active {
-                            let cancel_btn = egui::Button::new(
-                                Lucide::X.size(13.5).color(tokens.danger_bold).image(),
-                            )
-                            .fill(tokens.danger_subtlest)
-                            .min_size(Vec2::new(28.0, 26.0));
-                            if ui
-                                .add(cancel_btn)
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .on_hover_text("Cancel Eyedropper (Esc)")
-                                .clicked()
-                            {
+                            let cancel_resp = ads_icon_button_with(
+                                ui,
+                                Lucide::X,
+                                14.0,
+                                tokens.danger_bold,
+                                Some(tokens.danger_subtlest),
+                                Vec2::new(30.0, 28.0),
+                                "Cancel Eyedropper (Esc)",
+                            );
+                            if let Some(win_rect) = ctx.input(|i| i.viewport().inner_rect) {
+                                let ppp = ctx.pixels_per_point().max(1.0);
+                                let sr = cancel_resp.rect.translate(win_rect.min.to_vec2());
+                                self.eyedropper.set_cancel_rect_px(Some((
+                                    (sr.min.x * ppp).round() as i32,
+                                    (sr.min.y * ppp).round() as i32,
+                                    (sr.max.x * ppp).round() as i32,
+                                    (sr.max.y * ppp).round() as i32,
+                                )));
+                            }
+                            if cancel_resp.clicked() {
                                 self.eyedropper.cancel();
+                                self.suppress_click_frames = 4;
                             }
-                        } else {
-                            let pip_btn = egui::Button::new(
-                                Lucide::Pipette
-                                    .size(13.5)
-                                    .color(tokens.text_inverse)
-                                    .image(),
-                            )
-                            .fill(tokens.brand_bold)
-                            .min_size(Vec2::new(28.0, 26.0));
-                            if ui
-                                .add(pip_btn)
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .on_hover_text("Eyedropper (Pick any pixel)")
-                                .clicked()
-                            {
-                                self.eyedropper.start(true);
-                            }
+                        } else if ads_icon_button_with(
+                            ui,
+                            Lucide::Pipette,
+                            14.0,
+                            tokens.text_inverse,
+                            Some(tokens.brand_bold),
+                            Vec2::new(30.0, 28.0),
+                            "Eyedropper (Pick any pixel)",
+                        )
+                        .clicked()
+                        {
+                            self.eyedropper.start(true, &ctx);
+                            ctx.request_repaint();
                         }
                     });
 
@@ -523,149 +539,6 @@ impl eframe::App for ColorStudioApp {
             Stroke::new(1.0, tokens.border),
         );
 
-        // Top Active Palette Strip across the Workspace
-        let pal_resp = egui::Panel::top("ads_palette_bar")
-            .frame(
-                egui::Frame::new()
-                    .fill(tokens.surface)
-                    .stroke(Stroke::NONE)
-                    .inner_margin(Margin::symmetric(10, 7)),
-            )
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("Palette")
-                            .size(11.5)
-                            .strong()
-                            .color(tokens.text_subtle),
-                    );
-
-                    let mut remove_idx = None;
-                    let mut clicked_color = None;
-
-                    let avail = (ui.available_width() - 120.0).max(100.0);
-                    let count = self.palette.len().max(1);
-                    let swatch_w = ((avail - (count as f32 * 4.0)) / count as f32).clamp(28.0, 76.0);
-
-                    if self.palette.is_empty() {
-                        ui.label(
-                            egui::RichText::new("Empty — click + or Apply Scheme")
-                                .size(11.0)
-                                .color(tokens.text_subtlest),
-                        );
-                    }
-
-                    for (idx, &c) in self.palette.iter().enumerate() {
-                        let is_active = c == self.active_color;
-                        let (r, resp) =
-                            ui.allocate_exact_size(Vec2::new(swatch_w, 24.0), Sense::click());
-                        ui.painter()
-                            .rect_filled(r, CornerRadius::same(4), c.to_color32());
-                        ui.painter().rect_stroke(
-                            r,
-                            CornerRadius::same(4),
-                            Stroke::new(
-                                if is_active { 2.0 } else { 1.0 },
-                                if is_active {
-                                    tokens.brand_bold
-                                } else {
-                                    tokens.border
-                                },
-                            ),
-                            egui::StrokeKind::Inside,
-                        );
-                        if swatch_w >= 46.0 {
-                            ui.painter().text(
-                                r.center(),
-                                egui::Align2::CENTER_CENTER,
-                                c.to_hex(),
-                                egui::FontId::monospace(8.5),
-                                c.ideal_text_color(),
-                            );
-                        }
-
-                        let del_rect = egui::Rect::from_min_size(
-                            Pos2::new(r.max.x - 11.0, r.min.y + 1.0),
-                            Vec2::splat(10.0),
-                        );
-                        let del_resp = ui.interact(
-                            del_rect,
-                            ui.scope_id().with(("pal_del", idx)),
-                            Sense::click(),
-                        );
-                        if resp.hovered() || del_resp.hovered() {
-                            ui.painter().rect_filled(
-                                del_rect,
-                                CornerRadius::same(2),
-                                egui::Color32::from_black_alpha(160),
-                            );
-                            ui.painter().text(
-                                del_rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                "×",
-                                egui::FontId::proportional(9.0),
-                                egui::Color32::WHITE,
-                            );
-                            if del_resp.clicked() {
-                                remove_idx = Some(idx);
-                            }
-                        }
-
-                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                        if resp.clicked() && !del_resp.clicked() {
-                            clicked_color = Some(c);
-                        }
-                        if resp.secondary_clicked() {
-                            remove_idx = Some(idx);
-                        }
-                        resp.on_hover_text(format!(
-                            "{} • Click: Select • Right-click: Remove",
-                            c.to_hex()
-                        ));
-                    }
-
-                    if let Some(c) = clicked_color {
-                        self.select_color(c);
-                    }
-                    if let Some(idx) = remove_idx {
-                        let removed = self.palette.remove(idx);
-                        self.set_toast(format!("Removed {}", removed.to_hex()));
-                    }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(egui::Button::new(
-                                Lucide::X.size(12.5).color(tokens.text_subtle).image(),
-                            ))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Clear all")
-                            .clicked()
-                        {
-                            self.palette.clear();
-                        }
-                        if ui
-                            .add(egui::Button::new(
-                                Lucide::Plus.size(12.5).color(tokens.brand_text).image(),
-                            ))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Add active color")
-                            .clicked()
-                        {
-                            self.add_to_palette(self.active_color);
-                        }
-                        if let Some((msg, _)) = &self.toast_msg {
-                            ads_lozenge(ui, msg, tokens.success_subtlest, tokens.success_bold);
-                        }
-                    });
-                });
-            });
-        // Crisp 1px bottom divider on palette bar
-        let pal_r = pal_resp.response.rect;
-        ui.painter().line_segment(
-            [Pos2::new(pal_r.min.x, pal_r.max.y), Pos2::new(pal_r.max.x, pal_r.max.y)],
-            Stroke::new(1.0, tokens.border),
-        );
-
         // Main Central Workspace (8px outer margin, 8px card gap)
         egui::CentralPanel::default()
             .frame(
@@ -687,10 +560,13 @@ impl eframe::App for ColorStudioApp {
                         WheelAction::AddColorToPalette(c) => self.add_to_palette(c),
                         WheelAction::ReplacePalette(p) => {
                             self.palette = p;
-                            self.set_toast("Applied scheme");
+                            self.set_toast("Harmony scheme saved to palette");
                         }
                         WheelAction::CopyText(s) => self.copy_to_clipboard(&s),
-                        WheelAction::StartEyedropper => self.eyedropper.start(false),
+                        WheelAction::StartEyedropper => {
+                            self.eyedropper.start(false, &ctx);
+                            ctx.request_repaint();
+                        }
                     }
                 }
                 ActiveTab::UiColors => {
@@ -703,10 +579,15 @@ impl eframe::App for ColorStudioApp {
                     ) {
                         TailwindScaleAction::None => {}
                         TailwindScaleAction::SelectColor(c) => self.select_color(c),
+                        TailwindScaleAction::PastedColor(c) => {
+                            self.select_color(c);
+                            self.set_toast(format!("Applied {} from clipboard", c.to_hex()));
+                        }
+                        TailwindScaleAction::Toast(msg) => self.set_warning_toast(msg),
                         TailwindScaleAction::AddColorToPalette(c) => self.add_to_palette(c),
                         TailwindScaleAction::ReplacePalette(p) => {
                             self.palette = p;
-                            self.set_toast("Applied 50-950 stops");
+                            self.set_toast("Tailwind 50–950 stops saved to palette");
                         }
                         TailwindScaleAction::CopyText(s) => self.copy_to_clipboard(&s),
                     }
@@ -721,10 +602,15 @@ impl eframe::App for ColorStudioApp {
                     ) {
                         Material3Action::None => {}
                         Material3Action::SelectColor(c) => self.select_color(c),
+                        Material3Action::PastedColor(c) => {
+                            self.select_color(c);
+                            self.set_toast(format!("Applied {} from clipboard", c.to_hex()));
+                        }
+                        Material3Action::Toast(msg) => self.set_warning_toast(msg),
                         Material3Action::AddColorToPalette(c) => self.add_to_palette(c),
                         Material3Action::ReplacePalette(p) => {
                             self.palette = p;
-                            self.set_toast("Applied M3 scheme");
+                            self.set_toast("Material 3 roles saved to palette");
                         }
                         Material3Action::CopyText(s) => self.copy_to_clipboard(&s),
                     }
@@ -741,7 +627,7 @@ impl eframe::App for ColorStudioApp {
                         MixerAction::AddColorToPalette(c) => self.add_to_palette(c),
                         MixerAction::ReplacePalette(p) => {
                             self.palette = p;
-                            self.set_toast("Applied gradient");
+                            self.set_toast("Mixed gradient saved to palette");
                         }
                     }
                 }
@@ -757,7 +643,7 @@ impl eframe::App for ColorStudioApp {
                         PhotoSchemerAction::AddColorToPalette(c) => self.add_to_palette(c),
                         PhotoSchemerAction::ReplacePalette(p) => {
                             self.palette = p;
-                            self.set_toast("Applied photo palette");
+                            self.set_toast("Extracted colors saved to palette");
                         }
                     }
                 }
@@ -784,7 +670,7 @@ impl eframe::App for ColorStudioApp {
                                 self.select_color(first);
                             }
                             self.palette = p;
-                            self.set_toast("Loaded palette");
+                            self.set_toast("Palette loaded from gallery");
                         }
                         GalleryAction::CopyText(s) => self.copy_to_clipboard(&s),
                     }
@@ -793,5 +679,33 @@ impl eframe::App for ColorStudioApp {
                     show_about_view(ui, &tokens);
                 }
             });
+
+        if let Some((msg, kind, started_at)) = self.toast_msg.clone() {
+            let elapsed = started_at.elapsed().as_secs_f32();
+            let total_dur = 2.6_f32;
+            let enter_dur = 0.22_f32;
+            let exit_dur = 0.18_f32;
+            let y_offset = if elapsed < enter_dur {
+                let p = (elapsed / enter_dur).clamp(0.0, 1.0);
+                let ease = 1.0 - (1.0 - p).powi(3);
+                ctx.request_repaint();
+                28.0 - 40.0 * ease
+            } else if elapsed > total_dur - exit_dur {
+                let p = ((total_dur - elapsed) / exit_dur).clamp(0.0, 1.0);
+                let ease = p * p;
+                ctx.request_repaint();
+                28.0 - 40.0 * ease
+            } else {
+                -12.0
+            };
+
+            let area_resp = egui::Area::new(egui::Id::unique("ads_toast_overlay"))
+                .order(egui::Order::Foreground)
+                .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, y_offset))
+                .show(&ctx, |ui| ads_toast(ui, &tokens, kind, &msg));
+            if area_resp.inner {
+                self.toast_msg = None;
+            }
+        }
     }
 }

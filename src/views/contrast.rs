@@ -1,5 +1,5 @@
 use crate::color_engine::{simulate_cvd, ColorBlindnessType, RgbColor};
-use crate::theme::{ads_card, ads_lozenge, ads_segmented_control, AdsTokens};
+use crate::theme::{ads_card, ads_icon_button, ads_lozenge, ads_segmented_control, AdsTokens};
 use egui::{CornerRadius, Stroke, Vec2};
 use egui_lucide::Lucide;
 
@@ -44,9 +44,7 @@ pub fn show_contrast_view(
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("WCAG 2.1 Contrast").strong().size(13.0).color(tokens.text));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(egui::Button::new(Lucide::ArrowLeftRight.size(13.0).color(tokens.text_subtle).image()))
-                        .on_hover_text("Swap FG / BG")
+                    if ads_icon_button(ui, Lucide::ArrowLeftRight, tokens.text_subtle, "Swap FG / BG")
                         .clicked()
                     {
                         std::mem::swap(&mut state.foreground, &mut state.background);

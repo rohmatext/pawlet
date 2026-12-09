@@ -243,8 +243,8 @@ pub fn show_gallery_export_view(
                             ui.add_space(4.0);
                             let n = pal.colors.len().max(1);
                             let sw_w = ((ui.available_width() - (n as f32 - 1.0) * 3.0) / n as f32).max(18.0);
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 3.0;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = Vec2::splat(3.0);
                                 for &c in &pal.colors {
                                     let (r, resp) = ui.allocate_exact_size(Vec2::new(sw_w, 16.0), Sense::hover());
                                     ui.painter().rect_filled(r, CornerRadius::same(2), c.to_color32());

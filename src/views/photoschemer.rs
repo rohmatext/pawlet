@@ -1,5 +1,5 @@
 use crate::color_engine::{extract_palette_from_pixels, RgbColor};
-use crate::theme::{ads_card, ads_lozenge, ads_primary_button, AdsTokens};
+use crate::theme::{ads_card, ads_lozenge, ads_primary_button, ads_range_usize, AdsTokens};
 use egui::{ColorImage, CornerRadius, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions, Vec2};
 use egui_lucide::Lucide;
 use std::path::PathBuf;
@@ -129,7 +129,13 @@ pub fn show_photoschemer_view(
         let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("PhotoSchemer").strong().size(13.0).color(tokens.text));
-            ui.add(egui::Slider::new(&mut state.extract_count, 3..=10).text("Colors"));
+            ads_range_usize(ui, tokens, &mut state.extract_count, 3..=10, 72.0);
+            ads_lozenge(
+                ui,
+                &format!("{} colors", state.extract_count),
+                tokens.surface_sunken,
+                tokens.text,
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let open_btn = egui::Button::image_and_text(
                     Lucide::FolderOpen.size(13.0).color(tokens.text_inverse).source(),

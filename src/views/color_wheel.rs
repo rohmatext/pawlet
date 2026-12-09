@@ -1,5 +1,7 @@
 use crate::color_engine::{generate_harmony, ColorFormatMode, HarmonyMode, RgbColor};
-use crate::theme::{ads_card, ads_lozenge, ads_segmented_control, AdsTokens};
+use crate::theme::{
+    ads_card, ads_icon_button, ads_lozenge, ads_range_f32, ads_segmented_control, AdsTokens,
+};
 use egui::{Color32, ColorImage, CornerRadius, Pos2, Rect, Sense, Shape, Stroke, TextureHandle, TextureOptions, Vec2};
 use egui_lucide::Lucide;
 
@@ -444,17 +446,13 @@ pub fn show_wheel_view(
             // Row 1: Brightness slider + Rotate -15° / +15° (fits well within column width)
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Val").size(11.0).color(tokens.text_subtle));
-                let slider_w = (ui.available_width() - 74.0).max(60.0);
-                ui.spacing_mut().slider_width = slider_w;
-                if ui.add(egui::Slider::new(&mut v, 0.05..=1.0).show_value(false)).changed() {
+                let slider_w = (ui.available_width() - 96.0).max(60.0);
+                if ads_range_f32(ui, tokens, &mut v, 0.05..=1.0, slider_w) {
                     let updated = RgbColor::from_hsv(h, s, v);
                     *active_color = updated;
                     state.hex_input = updated.to_hex();
                 }
-                if ui
-                    .add(egui::Button::new(Lucide::RotateCcw.size(12.0).color(tokens.text_subtle).image()))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Rotate -15°")
+                if ads_icon_button(ui, Lucide::RotateCcw, tokens.text_subtle, "Rotate -15°")
                     .clicked()
                 {
                     let updated = RgbColor::from_hsv(h - 15.0, s, v);
@@ -462,10 +460,7 @@ pub fn show_wheel_view(
                     state.hex_input = updated.to_hex();
                     action = WheelAction::SelectColor(updated);
                 }
-                if ui
-                    .add(egui::Button::new(Lucide::RotateCw.size(12.0).color(tokens.text_subtle).image()))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Rotate +15°")
+                if ads_icon_button(ui, Lucide::RotateCw, tokens.text_subtle, "Rotate +15°")
                     .clicked()
                 {
                     let updated = RgbColor::from_hsv(h + 15.0, s, v);
@@ -504,7 +499,13 @@ pub fn show_wheel_view(
             {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("Spread").size(11.0).color(tokens.text_subtle));
-                    ui.add(egui::Slider::new(&mut state.spread, 10.0..=60.0).suffix("°"));
+                    ads_range_f32(ui, tokens, &mut state.spread, 10.0..=60.0, 96.0);
+                    ads_lozenge(
+                        ui,
+                        &format!("{:.0}°", state.spread),
+                        tokens.surface_sunken,
+                        tokens.text,
+                    );
                 });
             }
                 });
@@ -574,11 +575,18 @@ pub fn show_wheel_view(
                             Pos2::new(r.max.x - 13.0, r.min.y + 1.0),
                             Vec2::splat(12.0),
                         );
-                        let tog_resp = ui.interact(
-                            tog_rect,
-                            ui.scope_id().with(("scheme_tog", idx)),
-                            Sense::click(),
-                        );
+                        let tog_resp = ui
+                            .interact(
+                                tog_rect,
+                                ui.scope_id().with(("scheme_tog", idx)),
+                                Sense::click(),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(if is_excluded {
+                                "Include in scheme"
+                            } else {
+                                "Exclude from scheme"
+                            });
                         let (tog_bg, tog_txt) = if is_excluded {
                             (tokens.danger_subtlest, "×")
                         } else {
@@ -735,23 +743,17 @@ pub fn show_wheel_view(
                     );
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(egui::Button::new(Lucide::Plus.size(12.5).color(tokens.brand_text).image()))
-                            .on_hover_text("Add to Palette")
+                        if ads_icon_button(ui, Lucide::Plus, tokens.brand_text, "Add to Palette")
                             .clicked()
                         {
                             action = WheelAction::AddColorToPalette(*active_color);
                         }
-                        if ui
-                            .add(egui::Button::new(Lucide::Copy.size(12.5).color(tokens.text_subtle).image()))
-                            .on_hover_text("Copy CSS Color")
+                        if ads_icon_button(ui, Lucide::Copy, tokens.text_subtle, "Copy CSS Color")
                             .clicked()
                         {
                             action = WheelAction::CopyText(formatted.clone());
                         }
-                        if ui
-                            .add(egui::Button::new(Lucide::Pipette.size(12.5).color(tokens.brand_text).image()))
-                            .on_hover_text("Eyedropper")
+                        if ads_icon_button(ui, Lucide::Pipette, tokens.brand_text, "Eyedropper")
                             .clicked()
                         {
                             action = WheelAction::StartEyedropper;

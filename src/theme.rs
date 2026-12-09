@@ -1,4 +1,5 @@
 use egui::{Color32, CornerRadius, Margin, Shadow, Stroke, Visuals};
+use egui_lucide::Lucide;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -185,6 +186,69 @@ pub fn ads_well(ui: &mut egui::Ui, tokens: &AdsTokens, add_contents: impl FnOnce
         .show(ui, add_contents);
 }
 
+/// Semantic variants for ADS Toast / Flag notifications.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AdsToastKind {
+    Success,
+    Warning,
+}
+
+/// ADS Toast / Flag card with compact content-fit width, semantic icon, elevation shadow, and close button.
+/// Returns `true` when the close (`×`) button is clicked.
+pub fn ads_toast(ui: &mut egui::Ui, tokens: &AdsTokens, kind: AdsToastKind, message: &str) -> bool {
+    let (icon, accent) = match kind {
+        AdsToastKind::Success => (Lucide::CircleCheck, tokens.success_bold),
+        AdsToastKind::Warning => (Lucide::TriangleAlert, tokens.warning_bold),
+    };
+    let shadow = Shadow {
+        offset: [0, 4],
+        blur: 14,
+        spread: 0,
+        color: Color32::from_black_alpha(if tokens.mode == AdsThemeMode::Light {
+            34
+        } else {
+            110
+        }),
+    };
+    let mut dismissed = false;
+    egui::Frame::new()
+        .fill(tokens.surface_raised)
+        .stroke(Stroke::new(1.0, tokens.border))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(10, 7))
+        .shadow(shadow)
+        .show(ui, |ui| {
+            ui.set_max_width(320.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.add(icon.size(14.5).color(accent).image());
+                ui.label(
+                    egui::RichText::new(message)
+                        .size(11.5)
+                        .strong()
+                        .color(tokens.text),
+                );
+                ui.add_space(2.0);
+                let close_btn = egui::Button::new(
+                    Lucide::X.size(12.0).color(tokens.text_subtle).image(),
+                )
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::NONE)
+                .min_size(egui::vec2(20.0, 20.0))
+                .corner_radius(CornerRadius::same(4));
+                if ui
+                    .add(close_btn)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Dismiss")
+                    .clicked()
+                {
+                    dismissed = true;
+                }
+            });
+        });
+    dismissed
+}
+
 /// ADS Lozenge (status pill) helper.
 pub fn ads_lozenge(ui: &mut egui::Ui, text: &str, bg: Color32, fg: Color32) {
     egui::Frame::new()
@@ -207,6 +271,152 @@ pub fn ads_primary_button(ui: &mut egui::Ui, tokens: &AdsTokens, label: &str) ->
     .stroke(Stroke::NONE)
     .corner_radius(CornerRadius::same(4));
     ui.add(btn).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// ADS Icon Button helper with comfortable 28x28 hit target and pointing-hand cursor.
+pub fn ads_icon_button(
+    ui: &mut egui::Ui,
+    icon: Lucide,
+    color: Color32,
+    tooltip: &str,
+) -> egui::Response {
+    ads_icon_button_with(ui, icon, 14.0, color, None, egui::vec2(28.0, 28.0), tooltip)
+}
+
+/// ADS Icon Button helper with custom icon size, optional fill, and minimum hit target.
+pub fn ads_icon_button_with(
+    ui: &mut egui::Ui,
+    icon: Lucide,
+    icon_size: f32,
+    color: Color32,
+    fill: Option<Color32>,
+    min_size: egui::Vec2,
+    tooltip: &str,
+) -> egui::Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = egui::vec2(6.0, 4.0);
+        let mut btn = egui::Button::new(icon.size(icon_size).color(color).image())
+            .min_size(min_size)
+            .corner_radius(CornerRadius::same(4));
+        if let Some(fill) = fill {
+            btn = btn.fill(fill);
+        }
+        ui.add(btn)
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tooltip)
+    })
+    .inner
+}
+
+/// Core Atlassian Design System (ADS) range slider track & circular thumb.
+/// Returns normalized `0.0..=1.0` value when changed.
+fn ads_range_normalized(
+    ui: &mut egui::Ui,
+    tokens: &AdsTokens,
+    norm: f32,
+    width: f32,
+) -> Option<f32> {
+    let height = 20.0;
+    let thumb_r = 7.0;
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(width.max(48.0), height),
+        egui::Sense::click_and_drag(),
+    );
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+
+    let track_min_x = rect.min.x + thumb_r;
+    let track_max_x = rect.max.x - thumb_r;
+    let track_w = (track_max_x - track_min_x).max(1.0);
+    let cy = rect.center().y;
+
+    let norm = norm.clamp(0.0, 1.0);
+    let thumb_x = track_min_x + norm * track_w;
+
+    // Background track (4px tall pill)
+    let track_rect = egui::Rect::from_min_max(
+        egui::pos2(track_min_x, cy - 2.0),
+        egui::pos2(track_max_x, cy + 2.0),
+    );
+    ui.painter().rect_filled(
+        track_rect,
+        CornerRadius::same(2),
+        tokens.border_bold.gamma_multiply(0.45),
+    );
+
+    // Active filled track up to thumb
+    let active_rect = egui::Rect::from_min_max(
+        egui::pos2(track_min_x, cy - 2.0),
+        egui::pos2(thumb_x, cy + 2.0),
+    );
+    ui.painter()
+        .rect_filled(active_rect, CornerRadius::same(2), tokens.brand_bold);
+
+    // Subtle ADS focus/hover halo around thumb
+    let thumb_center = egui::pos2(thumb_x, cy);
+    if resp.hovered() || resp.dragged() {
+        ui.painter().circle_filled(
+            thumb_center,
+            thumb_r + 3.5,
+            tokens.brand_bold.gamma_multiply(0.20),
+        );
+    }
+
+    // Circular thumb
+    ui.painter()
+        .circle_filled(thumb_center, thumb_r, Color32::WHITE);
+    ui.painter()
+        .circle_stroke(thumb_center, thumb_r, Stroke::new(2.0, tokens.brand_bold));
+
+    if (resp.clicked() || resp.dragged()) && resp.interact_pointer_pos().is_some() {
+        let px = resp.interact_pointer_pos().unwrap().x;
+        let new_norm = ((px - track_min_x) / track_w).clamp(0.0, 1.0);
+        if (new_norm - norm).abs() > f32::EPSILON {
+            return Some(new_norm);
+        }
+    }
+    None
+}
+
+/// ADS Range Slider for `f32` values.
+pub fn ads_range_f32(
+    ui: &mut egui::Ui,
+    tokens: &AdsTokens,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    width: f32,
+) -> bool {
+    let min = *range.start();
+    let max = *range.end();
+    let span = (max - min).max(f32::EPSILON);
+    let norm = ((*value - min) / span).clamp(0.0, 1.0);
+    if let Some(new_norm) = ads_range_normalized(ui, tokens, norm, width) {
+        *value = (min + new_norm * span).clamp(min, max);
+        return true;
+    }
+    false
+}
+
+/// ADS Range Slider for `usize` integer steps.
+pub fn ads_range_usize(
+    ui: &mut egui::Ui,
+    tokens: &AdsTokens,
+    value: &mut usize,
+    range: std::ops::RangeInclusive<usize>,
+    width: f32,
+) -> bool {
+    let min = *range.start();
+    let max = *range.end();
+    let span = max.saturating_sub(min).max(1) as f32;
+    let norm = ((*value).saturating_sub(min) as f32 / span).clamp(0.0, 1.0);
+    if let Some(new_norm) = ads_range_normalized(ui, tokens, norm, width) {
+        let next = min + (new_norm * span).round() as usize;
+        let next = next.clamp(min, max);
+        if next != *value {
+            *value = next;
+            return true;
+        }
+    }
+    false
 }
 
 /// ADS Segmented Control (tactile recessed track + elevated pill for active option).
