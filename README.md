@@ -4,7 +4,7 @@ Aplikasi desktop sederhana untuk memilih, mencampur, dan menyimpan palet warna.
 
 ## Fitur
 
-- **Wheel**: Pilih warna dan cari kombinasi warna yang cocok.
+- **Wheel**: Pilih warna dan cari kombinasi warna yang cocok tanpa batas jumlah warna.
 - **Tailwind**: Buat urutan warna dari terang ke gelap.
 - **Material 3**: Buat skema warna terang dan gelap secara otomatis.
 - **Mixer**: Campur dua warna dan lihat turunannya.
